@@ -69,7 +69,7 @@ public class Vpn extends VpnService {
             OutputStream out = remote.getOutputStream();
             if (https) {
                 client.getOutputStream().write("HTTP/1.1 200 OK\r\n\r\n".getBytes());
-                sendHello(in, out, url.getHost());
+                sendHello(in, remote, url.getHost());
             } else {
                 String h = head.toString().replaceAll("(?i)\r\n(proxy-)?connection:[^\r]*", "")
                         .replaceFirst("\r\n", "\r\nConnection: close\r\n");
@@ -81,7 +81,8 @@ public class Vpn extends VpnService {
     }
 
     // Делит первый TLS-пакет (ClientHello) посередине имени сайта на две части
-    private static void sendHello(InputStream in, OutputStream out, String host) throws IOException {
+    private void sendHello(InputStream in, Socket remote, String host) throws IOException {
+        OutputStream out = remote.getOutputStream();
         DataInputStream data = new DataInputStream(in);
         byte[] head = new byte[5];
         data.readFully(head);
@@ -94,8 +95,20 @@ public class Vpn extends VpnService {
         data.readFully(body);
         int at = new String(body, "ISO-8859-1").indexOf(host);
         int cut = at < 0 ? 1 : at + Math.max(1, host.length() / 2);
-        writeRecord(out, head, body, 0, cut);
-        writeRecord(out, head, body, cut, len - cut);
+        int mode = getSharedPreferences("s", 0).getInt("mode", 0);
+        if (mode == 0) {
+            writeRecord(out, head, body, 0, cut);
+            writeRecord(out, head, body, cut, len - cut);
+            return;
+        }
+        byte[] all = new byte[5 + len];
+        System.arraycopy(head, 0, all, 0, 5);
+        System.arraycopy(body, 0, all, 5, len);
+        out.write(all, 0, 5 + cut);
+        out.flush();
+        if (mode == 2) remote.sendUrgentData('a');
+        else android.os.SystemClock.sleep(20);
+        out.write(all, 5 + cut, len - cut);
     }
 
     private static void writeRecord(OutputStream out, byte[] head, byte[] body, int from, int n)

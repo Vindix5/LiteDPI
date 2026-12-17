@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.INTERNET"/>
-  <application android:label="LiteDPI" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+  <application android:icon="@drawable/ic" android:label="LiteDPI" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
     <activity android:name=".Main" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
