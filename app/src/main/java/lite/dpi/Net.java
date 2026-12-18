@@ -16,6 +16,7 @@ import org.amnezia.awg.config.Config;
 final class Net {
     static volatile boolean warp;
     static String speed = "";
+    private static volatile boolean busy;
     private static GoBackend backend;
     private static Tunnel tunnel;
     private static Context app;
@@ -36,13 +37,20 @@ final class Net {
             try {
                 String conf = new String(Files.readAllBytes(new File(c.getFilesDir(), "warp/" + name).toPath()));
                 String apps = o.getString("apps", "").trim().replace("\n", ", ");
-                if (!apps.isEmpty()) conf = conf.replace("[Interface]", "[Interface]\nExcludedApplications = " + apps);
+                int am = o.getInt("appsMode", 0);
+                if (am != 0 && !apps.isEmpty()) conf = conf.replace("[Interface]",
+                        "[Interface]\n" + (am == 1 ? "Included" : "Excluded") + "Applications = " + apps);
                 setWarp(c, conf);
             } catch (IOException e) {
                 Toast.makeText(c, "Профиль не найден", Toast.LENGTH_SHORT).show();
             }
         }
         watch(c);
+    }
+
+    static void gone(Context c) {
+        speed = "";
+        c.getSystemService(NotificationManager.class).cancel(1);
     }
 
     static void stop(Context c) {
@@ -68,18 +76,28 @@ final class Net {
                                 new Class<?>[]{Tunnel.class}, (p, m, a) -> {
                             switch (m.getName()) {
                                 case "getName": case "toString": return "warp";
+                                case "onStateChange":
+                                    // другой VPN отобрал туннель: гасим уведомление
+                                    if (!busy && a[0] == Tunnel.State.DOWN) {
+                                        warp = false;
+                                        gone(app);
+                                    }
+                                    return null;
                                 case "hashCode": return 1;
                                 case "equals": return p == a[0];
                                 default: return m.getReturnType() == boolean.class ? Boolean.FALSE : null;
                             }
                         });
                     }
+                    busy = true;
                     backend.setState(tunnel, Tunnel.State.DOWN, null);
                     if (conf != null) backend.setState(tunnel, Tunnel.State.UP,
                             Config.parse(new ByteArrayInputStream(conf.getBytes())));
                 } catch (Throwable e) {
                     warp = false;
                     ui.post(() -> Toast.makeText(app, "WARP: " + e, Toast.LENGTH_LONG).show());
+                } finally {
+                    busy = false;
                 }
             }
         }).start();

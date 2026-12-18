@@ -2,9 +2,6 @@ package lite.dpi;
 
 import android.animation.*;
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.pm.*;
-import java.util.*;
 import android.content.*;
 import android.content.res.Configuration;
 import android.graphics.*;
@@ -20,8 +17,8 @@ public class Main extends Activity {
     private boolean dark;
     private int bg, card, ink, accent, on;
     private Orb orb;
-    private TextView status;
-    private LinearLayout sheet;
+    private TextView status, speed, profile;
+    private int themeSet;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -36,6 +33,7 @@ public class Main extends Activity {
     private void build(boolean themed) {
         int old = bg;
         int t = prefs.getInt("theme", 0);
+        themeSet = t;
         int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         dark = t == 2 || t == 0 && night == Configuration.UI_MODE_NIGHT_YES;
         bg = dark ? 0xFF0F1230 : 0xFFEEF1FB;
@@ -56,41 +54,31 @@ public class Main extends Activity {
         orb = new Orb(this);
         orb.setContentDescription("Включить или выключить обход");
         orb.setOnClickListener(v -> toggle());
-        status = text("", 17);
-        TextView settings = pill("Настройки", false);
-        settings.setOnClickListener(v -> show(true));
-        main.addView(text("LiteDPI", 32));
+        status = text("", 22);
+        speed = text("", 16);
+        speed.setAlpha(.7f);
         main.addView(orb, new LinearLayout.LayoutParams(dp(300), dp(300)));
         main.addView(status);
-        main.addView(settings, new LinearLayout.LayoutParams(dp(180), -2));
-        ((LinearLayout.LayoutParams) settings.getLayoutParams()).topMargin = dp(36);
-        TextView warps = pill("WARP-профили", false);
-        warps.setOnClickListener(v -> startActivity(new Intent(this, Warp.class)));
-        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(dp(180), -2);
-        wp.topMargin = dp(8);
-        main.addView(warps, wp);
+        main.addView(speed);
         root.addView(main);
 
-        sheet = column();
-        sheet.setPadding(dp(20), dp(12), dp(20), dp(20));
-        GradientDrawable panel = new GradientDrawable();
-        panel.setColor(card);
-        panel.setCornerRadius(dp(28));
-        sheet.setBackground(panel);
-        sheet.setElevation(dp(16));
-        sheet.setClickable(true);
-        sheet.addView(text("Тема", 16));
-        sheet.addView(choice("theme", "Система", "Светлая", "Тёмная"));
-        sheet.addView(text("Способ обхода", 16));
-        sheet.addView(choice("mode", "Записи", "Части", "OOB"));
-        TextView extra = pill("Ещё настройки", false);
-        extra.setOnClickListener(v -> more());
-        sheet.addView(extra);
-        TextView done = pill("Готово", true);
-        done.setOnClickListener(v -> show(false));
-        sheet.addView(done);
-        sheet.setVisibility(themed ? View.VISIBLE : View.GONE);
-        root.addView(sheet, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        TextView gear = text("⚙", 26);
+        gear.setPadding(dp(20), dp(16), dp(20), dp(16));
+        gear.setContentDescription("Настройки");
+        gear.setOnClickListener(v -> startActivity(new Intent(this, Settings.class)));
+        root.addView(gear, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END));
+
+        profile = text("", 16);
+        profile.setPadding(dp(20), dp(18), dp(20), dp(18));
+        GradientDrawable chip = new GradientDrawable();
+        chip.setColor(card);
+        chip.setCornerRadius(dp(24));
+        profile.setBackground(chip);
+        profile.setElevation(dp(4));
+        profile.setOnClickListener(v -> startActivity(new Intent(this, Warp.class)));
+        FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        pl.setMargins(dp(24), 0, dp(24), dp(28));
+        root.addView(profile, pl);
 
         setContentView(root);
         refresh();
@@ -120,53 +108,6 @@ public class Main extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, dp(12), 0, dp(12));
         return t;
-    }
-
-    private TextView pill(String s, boolean selected) {
-        TextView t = text(s, 15);
-        paint(t, selected);
-        return t;
-    }
-
-    private void paint(TextView t, boolean selected) {
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(16));
-        g.setColor(selected ? accent : dark ? 0x22FFFFFF : 0x14161A3A);
-        t.setBackground(g);
-        t.setTextColor(selected ? Color.WHITE : ink);
-    }
-
-    private View choice(String key, String... names) {
-        LinearLayout row = new LinearLayout(this);
-        TextView[] items = new TextView[names.length];
-        for (int i = 0; i < names.length; i++) {
-            int n = i;
-            items[i] = pill(names[i], prefs.getInt(key, 0) == i);
-            items[i].setOnClickListener(v -> {
-                prefs.edit().putInt(key, n).apply();
-                if (key.equals("theme")) build(true);
-                else for (int j = 0; j < items.length; j++) paint(items[j], j == n);
-            });
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
-            p.setMargins(dp(4), 0, dp(4), dp(8));
-            row.addView(items[i], p);
-        }
-        return row;
-    }
-
-    private void show(boolean open) {
-        if (open) {
-            sheet.setVisibility(View.VISIBLE);
-            sheet.setTranslationY(dp(420));
-            sheet.animate().translationY(0).setInterpolator(new DecelerateInterpolator(2)).setDuration(380);
-        } else {
-            sheet.animate().translationY(sheet.getHeight()).setDuration(240)
-                    .withEndAction(() -> sheet.setVisibility(View.GONE));
-        }
-    }
-
-    @Override public void onBackPressed() {
-        if (sheet.getVisibility() == View.VISIBLE) show(false); else super.onBackPressed();
     }
 
     private void toggle() {
@@ -200,6 +141,7 @@ public class Main extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (prefs.getInt("theme", 0) != themeSet) build(true);
         tick.run();
     }
 
@@ -211,75 +153,13 @@ public class Main extends Activity {
     private void refresh() {
         boolean active = Net.on();
         String name = prefs.getString("warp", "");
-        status.setText(active ? (Net.warp ? name : "Обход включён") + "\n" + Net.speed
-                : "Нажми на кольцо\n" + (name.isEmpty() ? "Режим: обход DPI" : "Режим: " + name));
+        status.setText(active ? "Включено" : "Выключено");
+        speed.setText(active ? Net.speed : "Нажми на кольцо");
+        profile.setText("Профиль:  " + (name.isEmpty() ? "Обход DPI" : name) + "   ›");
         if (active != shown) {
             shown = active;
             orb.set(active);
         }
-    }
-
-    private AlertDialog.Builder dialog() {
-        return new AlertDialog.Builder(this, dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert);
-    }
-
-    private EditText field(Context c, LinearLayout l, String label, String value) {
-        TextView t = new TextView(c);
-        t.setText(label);
-        l.addView(t);
-        EditText e = new EditText(c);
-        e.setText(value);
-        l.addView(e);
-        return e;
-    }
-
-    private int num(EditText e) {
-        try {
-            return Math.max(0, Math.min(500, Integer.parseInt(e.getText().toString().trim())));
-        } catch (NumberFormatException x) {
-            return 0;
-        }
-    }
-
-    private void more() {
-        AlertDialog.Builder b = dialog();
-        Context c = b.getContext();
-        LinearLayout l = column();
-        l.setPadding(dp(20), dp(8), dp(20), 0);
-        EditText pos = field(c, l, "Позиция разреза (0 = по имени сайта)", "" + prefs.getInt("pos", 0));
-        EditText delay = field(c, l, "Задержка между частями, мс", "" + prefs.getInt("delay", 20));
-        EditText sites = field(c, l, "Обход только для сайтов (пусто = все)", prefs.getString("sites", ""));
-        Runnable save = () -> prefs.edit().putInt("pos", num(pos)).putInt("delay", num(delay))
-                .putString("sites", sites.getText().toString()).apply();
-        b.setTitle("Настройки обхода").setView(l)
-                .setPositiveButton("Сохранить", (d, w) -> save.run())
-                .setNeutralButton("Исключения", (d, w) -> {
-                    save.run();
-                    apps();
-                }).show();
-    }
-
-    private void apps() {
-        PackageManager pm = getPackageManager();
-        List<ResolveInfo> found = pm.queryIntentActivities(
-                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
-        Set<String> off = new HashSet<>(Arrays.asList(prefs.getString("apps", "").split("\n")));
-        off.remove("");
-        String[] ids = new String[found.size()];
-        CharSequence[] names = new CharSequence[ids.length];
-        boolean[] checked = new boolean[ids.length];
-        for (int i = 0; i < ids.length; i++) {
-            ids[i] = found.get(i).activityInfo.packageName;
-            names[i] = found.get(i).loadLabel(pm);
-            checked[i] = off.contains(ids[i]);
-        }
-        dialog().setTitle("Не пускать через VPN")
-                .setMultiChoiceItems(names, checked, (d, i, yes) -> {
-                    if (yes) off.add(ids[i]); else off.remove(ids[i]);
-                })
-                .setPositiveButton("Готово", (d, w) -> prefs.edit().putString("apps", String.join("\n", off)).apply())
-                .show();
     }
 
     // Кольцо-логотип: при включении разрывается пополам, крутится и пускает волны
