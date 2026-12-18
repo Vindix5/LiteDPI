@@ -12,6 +12,7 @@ import java.util.concurrent.*;
 
 public class Vpn extends VpnService {
     static volatile boolean running;
+    static volatile int port;
     private ParcelFileDescriptor tun;
     private ServerSocket server;
     private ExecutorService pool;
@@ -25,6 +26,7 @@ public class Vpn extends VpnService {
         if (tun != null) return START_NOT_STICKY;
         try {
             server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+            port = server.getLocalPort();
             // маленький стек у потоков = меньше памяти
             pool = Executors.newCachedThreadPool(r -> new Thread(null, r, "p", 256 * 1024));
             Builder b = new Builder()
@@ -146,6 +148,10 @@ public class Vpn extends VpnService {
             System.arraycopy(head, 0, all, 0, 5);
             System.arraycopy(body, 0, all, 5, len);
         }
+        if (o.getInt("pos", 1) == 0 && !o.getBoolean("posSni", false) && o.getInt("method", 0) == 0) {
+            out.write(all);
+            return;
+        }
         int pos = Math.max(1, Math.min(all.length - 1, o.getInt("pos", 1) + (o.getBoolean("posSni", false) ? 5 + sni : 0)));
         out.write(all, 0, pos);
         out.flush();
@@ -178,6 +184,7 @@ public class Vpn extends VpnService {
 
     private void shutdown() {
         running = false;
+        port = 0;
         try {
             if (server != null) server.close();
             if (tun != null) tun.close();

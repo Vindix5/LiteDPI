@@ -1,0 +1,3 @@
+-keep class org.amnezia.awg.** { *; }
+-dontwarn org.amnezia.awg.**
+-keepclassmembers class lite.dpi.Warp { @android.webkit.JavascriptInterface <methods>; }

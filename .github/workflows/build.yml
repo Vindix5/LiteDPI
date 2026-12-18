@@ -18,8 +18,10 @@ jobs:
           (cd awg && ./gradlew :tunnel:assembleRelease)
           mkdir -p app/libs
           cp awg/tunnel/build/outputs/aar/*.aar app/libs/awg.aar
-          gradle assembleDebug
+          mkdir -p ~/.android
+          [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          gradle assembleRelease
       - uses: actions/upload-artifact@v5
         with:
           name: LiteDPI
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/release/*.apk

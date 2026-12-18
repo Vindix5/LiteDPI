@@ -128,6 +128,7 @@ final class Net {
             speed = "↓ " + size(r - rx) + "/с   ↑ " + size(t - tx) + "/с";
             rx = r;
             tx = t;
+            if (!app.getSharedPreferences("s", 0).getBoolean("notif", true)) nm.cancel(1); else {
             nm.createNotificationChannel(new NotificationChannel("s", "Скорость", NotificationManager.IMPORTANCE_LOW));
             nm.notify(1, new Notification.Builder(app, "s")
                     .setSmallIcon(R.drawable.fg)
@@ -138,6 +139,7 @@ final class Net {
                     .setContentIntent(PendingIntent.getActivity(app, 0,
                             new Intent(app, Main.class), PendingIntent.FLAG_IMMUTABLE))
                     .build());
+            }
             ui.postDelayed(this, 1000);
         }
     };

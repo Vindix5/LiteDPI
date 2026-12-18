@@ -11,6 +11,7 @@
     </activity>
     <activity android:name=".Warp"/>
     <activity android:name=".Settings"/>
+    <activity android:name=".Picker"/>
     <service android:name=".Vpn" android:exported="false" android:permission="android.permission.BIND_VPN_SERVICE">
       <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
     </service>
