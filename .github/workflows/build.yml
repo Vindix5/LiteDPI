@@ -14,6 +14,10 @@ jobs:
           gradle-version: '8.9'
       - run: |
           if [ -f LiteDPI.zip ]; then unzip -o LiteDPI.zip; fi
+          git clone --depth 1 --branch v3.1.20260814 --recurse-submodules --shallow-submodules https://github.com/amnezia-vpn/amneziawg-android awg
+          (cd awg && ./gradlew :tunnel:assembleRelease)
+          mkdir -p app/libs
+          cp awg/tunnel/build/outputs/aar/*.aar app/libs/awg.aar
           gradle assembleDebug
       - uses: actions/upload-artifact@v5
         with:

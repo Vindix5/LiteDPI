@@ -2,6 +2,9 @@ package lite.dpi;
 
 import android.animation.*;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.pm.*;
+import java.util.*;
 import android.content.*;
 import android.content.res.Configuration;
 import android.graphics.*;
@@ -24,6 +27,7 @@ public class Main extends Activity {
         super.onCreate(state);
         prefs = getSharedPreferences("s", 0);
         build(false);
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
         orb.setScaleX(.6f);
         orb.setScaleY(.6f);
         orb.animate().scaleX(1).scaleY(1).setInterpolator(new OvershootInterpolator()).setDuration(700);
@@ -60,6 +64,11 @@ public class Main extends Activity {
         main.addView(status);
         main.addView(settings, new LinearLayout.LayoutParams(dp(180), -2));
         ((LinearLayout.LayoutParams) settings.getLayoutParams()).topMargin = dp(36);
+        TextView warps = pill("WARP-профили", false);
+        warps.setOnClickListener(v -> startActivity(new Intent(this, Warp.class)));
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(dp(180), -2);
+        wp.topMargin = dp(8);
+        main.addView(warps, wp);
         root.addView(main);
 
         sheet = column();
@@ -74,6 +83,9 @@ public class Main extends Activity {
         sheet.addView(choice("theme", "Система", "Светлая", "Тёмная"));
         sheet.addView(text("Способ обхода", 16));
         sheet.addView(choice("mode", "Записи", "Части", "OOB"));
+        TextView extra = pill("Ещё настройки", false);
+        extra.setOnClickListener(v -> more());
+        sheet.addView(extra);
         TextView done = pill("Готово", true);
         done.setOnClickListener(v -> show(false));
         sheet.addView(done);
@@ -159,9 +171,8 @@ public class Main extends Activity {
 
     private void toggle() {
         orb.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-        if (Vpn.running) {
-            startService(new Intent(this, Vpn.class).setAction("stop"));
-            Vpn.running = false;
+        if (Net.on()) {
+            Net.stop(this);
             refresh();
         } else {
             Intent ask = VpnService.prepare(this);
@@ -174,27 +185,108 @@ public class Main extends Activity {
     }
 
     private void start() {
-        Vpn.running = true;
-        startService(new Intent(this, Vpn.class));
+        Net.start(this);
         refresh();
-        orb.postDelayed(this::refresh, 600);
     }
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean shown;
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            refresh();
+            handler.postDelayed(this, 1000);
+        }
+    };
 
     @Override protected void onResume() {
         super.onResume();
-        refresh();
+        tick.run();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(tick);
     }
 
     private void refresh() {
-        status.setText(Vpn.running ? "Обход включён" : "Нажми на кольцо, чтобы включить");
-        orb.set(Vpn.running);
+        boolean active = Net.on();
+        String name = prefs.getString("warp", "");
+        status.setText(active ? (Net.warp ? name : "Обход включён") + "\n" + Net.speed
+                : "Нажми на кольцо\n" + (name.isEmpty() ? "Режим: обход DPI" : "Режим: " + name));
+        if (active != shown) {
+            shown = active;
+            orb.set(active);
+        }
+    }
+
+    private AlertDialog.Builder dialog() {
+        return new AlertDialog.Builder(this, dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert);
+    }
+
+    private EditText field(Context c, LinearLayout l, String label, String value) {
+        TextView t = new TextView(c);
+        t.setText(label);
+        l.addView(t);
+        EditText e = new EditText(c);
+        e.setText(value);
+        l.addView(e);
+        return e;
+    }
+
+    private int num(EditText e) {
+        try {
+            return Math.max(0, Math.min(500, Integer.parseInt(e.getText().toString().trim())));
+        } catch (NumberFormatException x) {
+            return 0;
+        }
+    }
+
+    private void more() {
+        AlertDialog.Builder b = dialog();
+        Context c = b.getContext();
+        LinearLayout l = column();
+        l.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText pos = field(c, l, "Позиция разреза (0 = по имени сайта)", "" + prefs.getInt("pos", 0));
+        EditText delay = field(c, l, "Задержка между частями, мс", "" + prefs.getInt("delay", 20));
+        EditText sites = field(c, l, "Обход только для сайтов (пусто = все)", prefs.getString("sites", ""));
+        Runnable save = () -> prefs.edit().putInt("pos", num(pos)).putInt("delay", num(delay))
+                .putString("sites", sites.getText().toString()).apply();
+        b.setTitle("Настройки обхода").setView(l)
+                .setPositiveButton("Сохранить", (d, w) -> save.run())
+                .setNeutralButton("Исключения", (d, w) -> {
+                    save.run();
+                    apps();
+                }).show();
+    }
+
+    private void apps() {
+        PackageManager pm = getPackageManager();
+        List<ResolveInfo> found = pm.queryIntentActivities(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+        Set<String> off = new HashSet<>(Arrays.asList(prefs.getString("apps", "").split("\n")));
+        off.remove("");
+        String[] ids = new String[found.size()];
+        CharSequence[] names = new CharSequence[ids.length];
+        boolean[] checked = new boolean[ids.length];
+        for (int i = 0; i < ids.length; i++) {
+            ids[i] = found.get(i).activityInfo.packageName;
+            names[i] = found.get(i).loadLabel(pm);
+            checked[i] = off.contains(ids[i]);
+        }
+        dialog().setTitle("Не пускать через VPN")
+                .setMultiChoiceItems(names, checked, (d, i, yes) -> {
+                    if (yes) off.add(ids[i]); else off.remove(ids[i]);
+                })
+                .setPositiveButton("Готово", (d, w) -> prefs.edit().putString("apps", String.join("\n", off)).apply())
+                .show();
     }
 
     // Кольцо-логотип: при включении разрывается пополам, крутится и пускает волны
     private class Orb extends View {
         private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF box = new RectF();
-        private float p = Vpn.running ? 1 : 0;
+        private float p = Net.on() ? 1 : 0;
         private ValueAnimator anim;
 
         Orb(Context c) { super(c); }
